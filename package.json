@@ -1,0 +1,14 @@
+{
+  "name": "xiaohongshuvideo",
+  "private": true,
+  "type": "module",
+  "version": "1.0.0",
+  "description": "Claude Code pipeline that renders the silicon-reader-video HTML engine straight to a final MP4 (no phone screen recording).",
+  "scripts": {
+    "render": "node scripts/render.mjs",
+    "smoke-test": "node scripts/render.mjs --html scripts/smoke-test/sample.html --audio scripts/smoke-test/narration.mp3 --srt scripts/smoke-test/captions.srt --bgm scripts/smoke-test/bgm.mp3 --out scripts/smoke-test/output.mp4 --countdown 2 --scale 1.5"
+  },
+  "dependencies": {
+    "playwright": "^1.56.1"
+  }
+}

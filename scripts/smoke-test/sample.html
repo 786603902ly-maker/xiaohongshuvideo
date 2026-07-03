@@ -1,0 +1,133 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0,user-scalable=yes">
+<title>smoke test harness</title>
+<style>
+  body, html { margin:0; padding:0; width:100vw; height:100vh; background:#000; overflow:hidden; position:relative; }
+  #scale-wrapper { position:absolute; top:0; left:50%; margin-top:0; margin-left:-300px;
+    width:600px; height:800px; transform-origin:top center; z-index:10; }
+  #video-frame { position:relative; width:600px; height:800px; background:#000; overflow:hidden; }
+  .scene { display:none; position:absolute; inset:0; }
+  .scene.active { display:block; }
+  #box { position:absolute; top:300px; left:200px; width:200px; height:200px; background:#d4a830; transition:transform 1s linear; }
+  #debug-timecode { position:absolute; top:8px; left:8px; color:#0f0; font-family:monospace; font-size:12px; z-index:50; }
+  #subtitle-bar { position:absolute; bottom:18px; left:20px; right:20px; text-align:center; color:#fff; font-size:17px; min-height:28px; z-index:100; }
+  #countdown-overlay { position:absolute; inset:0; background:#000; color:#fff; font-size:64px;
+    display:flex; align-items:center; justify-content:center; z-index:500; }
+  #ctrl { position:fixed; bottom:0; left:0; right:0; background:rgba(10,8,4,.95); padding:10px 14px; z-index:200; }
+  .file-btn { margin-right: 6px; }
+</style>
+</head>
+<body>
+  <div id="scale-wrapper">
+    <div id="video-frame">
+      <div id="debug-timecode">0.00</div>
+      <div class="scene active" id="scene-0"><div id="box"></div></div>
+      <div id="subtitle-bar"></div>
+    </div>
+    <div id="countdown-overlay" style="display:none"></div>
+  </div>
+
+  <div id="ctrl">
+    <span>旁白:</span>
+    <button class="file-btn" onclick="document.getElementById('inp-audio').click()">选择音频</button>
+    <input type="file" id="inp-audio" style="display:none">
+    <span>SRT:</span>
+    <button class="file-btn" onclick="document.getElementById('inp-srt').click()">选择SRT</button>
+    <input type="file" id="inp-srt" style="display:none">
+    <span>BGM:</span>
+    <button class="file-btn" onclick="document.getElementById('inp-bgm').click()">选择BGM</button>
+    <input type="file" id="inp-bgm" style="display:none">
+    <button id="start-btn" disabled onclick="startCountdown()">开始录制</button>
+    <div id="status">等待音频文件...</div>
+  </div>
+
+<script>
+let audioMain = new Audio();
+let audioBGM = new Audio();
+let srtData = [];
+
+function parseSRT(txt) {
+  return txt.trim().split(/\n\s*\n/).map(block => {
+    const lines = block.trim().split('\n');
+    if (lines.length < 2) return null;
+    const ts = lines[1].match(/(\d+):(\d+):(\d+)[,.](\d+)\s*-->\s*(\d+):(\d+):(\d+)[,.](\d+)/);
+    if (!ts) return null;
+    const sec = (h,m,s,ms) => +h*3600 + +m*60 + +s + +ms/1000;
+    return { start: sec(ts[1],ts[2],ts[3],ts[4]), end: sec(ts[5],ts[6],ts[7],ts[8]), text: lines.slice(2).join(' ').trim() };
+  }).filter(Boolean);
+}
+
+document.getElementById('inp-audio').addEventListener('change', (e) => {
+  const f = e.target.files[0];
+  if (!f) return;
+  audioMain.src = URL.createObjectURL(f);
+  document.getElementById('status').textContent = '音频已加载';
+  checkReady();
+});
+document.getElementById('inp-srt').addEventListener('change', (e) => {
+  const f = e.target.files[0];
+  if (!f) return;
+  f.text().then(txt => { srtData = parseSRT(txt); checkReady(); });
+});
+document.getElementById('inp-bgm').addEventListener('change', (e) => {
+  const f = e.target.files[0];
+  if (!f) return;
+  audioBGM.src = URL.createObjectURL(f);
+  audioBGM.loop = true;
+});
+
+let haveAudio = false, haveSrt = false;
+function checkReady() {
+  if (document.getElementById('inp-audio').files.length) haveAudio = true;
+  if (srtData.length) haveSrt = true;
+  document.getElementById('start-btn').disabled = !(haveAudio && haveSrt);
+}
+
+function updateSubtitle(t) {
+  const active = srtData.filter(s => t >= s.start && t < s.end);
+  document.getElementById('subtitle-bar').textContent = active.length ? active[active.length-1].text : '';
+}
+
+function startCountdown() {
+  document.getElementById('ctrl').style.display = 'none';
+  const overlay = document.getElementById('countdown-overlay');
+  overlay.style.display = 'flex';
+  let n = 2;
+  overlay.textContent = n;
+  const iv = setInterval(() => {
+    n--;
+    if (n <= 0) { clearInterval(iv); overlay.style.display = 'none'; beginPlayback(); }
+    else overlay.textContent = n;
+  }, 1000);
+}
+
+function beginPlayback() {
+  audioMain.play();
+  if (audioBGM.src) audioBGM.play();
+  document.getElementById('box').style.transform = 'translateX(150px) rotate(180deg)';
+  audioMain.addEventListener('ended', () => {
+    document.getElementById('ctrl').style.display = 'flex';
+  });
+  mainLoop();
+}
+
+function mainLoop() {
+  const t = audioMain.currentTime;
+  document.getElementById('debug-timecode').textContent = t.toFixed(2);
+  updateSubtitle(t);
+  if (!audioMain.ended) requestAnimationFrame(mainLoop);
+}
+
+function applyDynamicScale() {
+  const vw = window.innerWidth, vh = window.innerHeight;
+  const s = Math.min(vw / 600, (vh - 72) / 800);
+  document.getElementById('scale-wrapper').style.transform = `scale(${s})`;
+}
+window.addEventListener('resize', applyDynamicScale);
+applyDynamicScale();
+</script>
+</body>
+</html>

@@ -1,0 +1,5 @@
+node_modules/
+output/
+scripts/smoke-test/output.mp4
+scripts/smoke-test/frame_*.png
+*.log
