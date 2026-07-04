@@ -184,6 +184,29 @@ async function main() {
   // Small tail buffer so the last subtitle/animation frame isn't clipped.
   await page.waitForTimeout(400);
   await stopCapture();
+
+  // The nominal --countdown value assumes the in-page setInterval countdown takes
+  // exactly that many real seconds before beginPlayback() fires. Under screencast
+  // load, JS timers can drift a bit, so trimming by the fixed nominal value can
+  // leave (or cut) a sliver of the countdown frame — audibly desyncing the first
+  // moment of narration from the frame/subtitle that's supposed to match it.
+  // If the HTML stamps window.__playbackStartEpoch (same wall-clock domain as the
+  // CDP screencast frame timestamps), use that to compute the real elapsed offset
+  // instead of trusting the nominal countdown.
+  let trimSeconds = countdown;
+  try {
+    const playbackStartEpoch = await page.evaluate(() => window.__playbackStartEpoch || null);
+    if (playbackStartEpoch && frameMeta.length) {
+      const measured = playbackStartEpoch - frameMeta[0].ts;
+      if (measured > 0 && measured < countdown + 3) {
+        console.log(`[render] measured countdown: ${measured.toFixed(3)}s (nominal --countdown was ${countdown}s)`);
+        trimSeconds = measured;
+      } else {
+        console.warn(`[render] measured countdown offset (${measured.toFixed(3)}s) looked implausible vs --countdown ${countdown}s; falling back to nominal value`);
+      }
+    }
+  } catch { /* HTML predates the beacon — fall back to nominal --countdown */ }
+
   await browser.close();
 
   console.log(`[render] captured ${frameMeta.length} frames`);
@@ -225,7 +248,7 @@ async function main() {
   ]);
 
   const trimmedVideo = path.join(workDir, 'trimmed_video.mp4');
-  await run('ffmpeg', ['-y', '-ss', String(countdown), '-i', rawVideo, '-c', 'copy', trimmedVideo]);
+  await run('ffmpeg', ['-y', '-ss', String(trimSeconds), '-i', rawVideo, '-c', 'copy', trimmedVideo]);
 
   let audioForMux = audioPath;
   if (bgmPath) {

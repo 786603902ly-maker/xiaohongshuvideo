@@ -105,6 +105,7 @@ function startCountdown() {
 }
 
 function beginPlayback() {
+  window.__playbackStartEpoch = Date.now() / 1000;
   audioMain.play();
   if (audioBGM.src) audioBGM.play();
   document.getElementById('box').style.transform = 'translateX(150px) rotate(180deg)';
