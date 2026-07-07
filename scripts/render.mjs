@@ -102,7 +102,17 @@ async function main() {
   console.log(`[render] narration duration: ${narrationDuration.toFixed(2)}s`);
 
   const executablePath = await findChromiumExecutable();
-  const browser = await chromium.launch({ headless: true, executablePath });
+  // Some sandboxed environments route all outbound HTTPS through a local
+  // TLS-intercepting proxy (see HTTPS_PROXY). Chromium doesn't inherit that
+  // env var on its own, so without this the page's Google Fonts <link> (and
+  // any other remote asset) silently fails and falls back to system fonts.
+  const proxyUrl = process.env.HTTPS_PROXY || process.env.https_proxy;
+  const launchOpts = { headless: true, executablePath };
+  if (proxyUrl) {
+    launchOpts.proxy = { server: proxyUrl };
+    launchOpts.args = ['--ignore-certificate-errors'];
+  }
+  const browser = await chromium.launch(launchOpts);
   const page = await browser.newPage({ viewport: VIEWPORT, deviceScaleFactor: 1 });
 
   page.on('console', (msg) => console.log('[page]', msg.text()));
